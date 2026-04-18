@@ -1,0 +1,73 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Log Dashboard | SOCWATCH</title>
+    <link rel="stylesheet" href="{% static 'style.css' %}">
+    <script src="{% static 'theme.js' %}?v=2" defer></script>
+</head>
+<body>
+<header class="navbar">
+    <h1 class="logo">SOCWATCH</h1>
+    <nav>
+        <a href="/">Home</a>
+        <a href="/monitor/">Monitor</a>
+        <a href="/about/">About</a>
+        <a href="/logout/">Logout</a>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle dark mode">🌙</button>
+    </nav>
+</header>
+<section class="hero">
+    <div class="hero-text">
+        <h1>Log Dashboard</h1>
+        <p>Below are your most recent saved notes.</p>
+        <h2>Security Violations</h2>
+        {% if violations %}
+            <table style="width:100%; margin-top:20px; border-collapse:collapse; background: rgba(220, 38, 38, 0.1); border-radius: 8px;">
+                <thead>
+                    <tr>
+                        <th style="border-bottom:1px solid #ccc; padding:8px; text-align:left;">Time</th>
+                        <th style="border-bottom:1px solid #ccc; padding:8px; text-align:left;">Type</th>
+                        <th style="border-bottom:1px solid #ccc; padding:8px; text-align:left;">Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for v in violations %}
+                        <tr>
+                            <td style="padding:8px; border-bottom:1px solid rgba(255,255,255,0.1);">{{ v.created_at|date:'M d, H:i:s' }}</td>
+                            <td style="padding:8px; border-bottom:1px solid rgba(255,255,255,0.1);"><strong>{{ v.get_violation_type_display }}</strong></td>
+                            <td style="padding:8px; border-bottom:1px solid rgba(255,255,255,0.1);">{{ v.details }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p>No security violations recorded. Stay honest!</p>
+        {% endif %}
+
+        <h2 style="margin-top: 40px;">Recent Notes</h2>
+        {% if logs %}
+            <table style="width:100%; margin-top:20px; border-collapse:collapse;">
+                <thead>
+                    <tr>
+                        <th style="border-bottom:1px solid #ccc; padding:8px; text-align:left;">Time</th>
+                        <th style="border-bottom:1px solid #ccc; padding:8px; text-align:left;">Message</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for log in logs %}
+                        <tr>
+                            <td style="padding:8px; border-bottom:1px solid rgba(255,255,255,0.1);">{{ log.created_at|date:'M d, Y H:i' }}</td>
+                            <td style="padding:8px; border-bottom:1px solid rgba(255,255,255,0.1);">{{ log.message }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p>No notes found.</p>
+        {% endif %}
+    </div>
+</section>
+</body>
+</html>

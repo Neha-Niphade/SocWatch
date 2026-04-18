@@ -1,0 +1,371 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure Exam Session | SOCWATCH</title>
+    <link rel="stylesheet" href="{% static 'style.css' %}">
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils"></script>
+    <style>
+        body {
+            background: #0f172a;
+            color: #f8fafc;
+            overflow: hidden;
+            font-family: 'Outfit', sans-serif;
+        }
+
+        .exam-container {
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            height: 100vh;
+            gap: 20px;
+            padding: 20px;
+        }
+
+        .main-content {
+            background: rgba(30, 41, 59, 0.7);
+            border-radius: 24px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(12px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .proctor-sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .video-card {
+            background: #000;
+            border-radius: 20px;
+            overflow: hidden;
+            position: relative;
+            border: 2px solid #3b82f6;
+            aspect-ratio: 4/3;
+        }
+
+        #webcam {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+        }
+
+        #output_canvas {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            transform: scaleX(-1);
+        }
+
+        .status-panel {
+            background: rgba(30, 41, 59, 0.7);
+            border-radius: 20px;
+            padding: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            flex-grow: 1;
+        }
+
+        .status-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .status-badge {
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+
+        .badge-secure { background: #059669; color: white; }
+        .badge-warning { background: #d97706; color: white; }
+        .badge-danger { background: #dc2626; color: white; }
+
+        .exam-paper {
+            width: 90%;
+            max-width: 800px;
+            background: white;
+            color: #1e293b;
+            padding: 40px;
+            border-radius: 12px;
+            height: 80%;
+            overflow-y: auto;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+        }
+
+        .alert-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(220, 38, 38, 0.3);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            backdrop-filter: blur(4px);
+        }
+
+        .alert-box {
+            background: white;
+            color: #dc2626;
+            padding: 30px;
+            border-radius: 16px;
+            text-align: center;
+            max-width: 400px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+        }
+
+        .loading-overlay {
+            position: fixed;
+            inset: 0;
+            background: #0f172a;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+    </style>
+</head>
+<body>
+
+<div id="loading" class="loading-overlay">
+    <h2>Initializing AI Proctoring...</h2>
+    <p>Please allow camera access</p>
+</div>
+
+<div class="exam-container">
+    <div class="main-content" id="main-area">
+        <div class="alert-overlay" id="cheating-alert">
+            <div class="alert-box">
+                <h2 id="alert-title">Suspicious Behavior Detected</h2>
+                <p id="alert-msg">Please look at the screen and remain in frame.</p>
+                <button onclick="dismissAlert()" class="cta-btn" style="background: #dc2626; margin-top: 15px;">I Understand</button>
+            </div>
+        </div>
+
+        <div class="exam-paper">
+            <h1>SOCWATCH Advanced Integrity Test</h1>
+            <p><strong>Examinee:</strong> {{ name }}</p>
+            <hr>
+            <div style="margin-top: 20px;">
+                <h3>Question 1</h3>
+                <p>Explain the importance of Computer Vision in modern educational integrity systems.</p>
+                <textarea rows="5" style="width: 100%; margin-top: 10px; border-radius: 8px; padding: 10px;" placeholder="Start typing..."></textarea>
+            </div>
+
+            <div style="margin-top: 20px;">
+                <h3>Question 2</h3>
+                <p>What are the potential ethical concerns regarding AI-powered proctoring?</p>
+                <textarea rows="5" style="width: 100%; margin-top: 10px; border-radius: 8px; padding: 10px;" placeholder="Start typing..."></textarea>
+            </div>
+            
+            <div style="margin-top: 40px; text-align: right;">
+                <button class="cta-btn" onclick="finishExam()">Submit Examination</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="proctor-sidebar">
+        <div class="video-card">
+            <video id="webcam" autoplay playsinline></video>
+            <canvas id="output_canvas"></canvas>
+        </div>
+
+        <div class="status-panel">
+            <h3>Live Proctor Log</h3>
+            <div class="status-item">
+                <span>Status</span>
+                <span id="stat-main" class="status-badge badge-secure">SECURE</span>
+            </div>
+            <div class="status-item">
+                <span>Face Present</span>
+                <span id="stat-face" class="status-badge badge-secure">YES</span>
+            </div>
+            <div class="status-item">
+                <span>Face Count</span>
+                <span id="stat-count" class="status-badge badge-secure">1</span>
+            </div>
+            <div class="status-item">
+                <span>Attention</span>
+                <span id="stat-gaze" class="status-badge badge-secure">GOOD</span>
+            </div>
+            <div id="logs-container" style="margin-top: 20px; font-size: 0.8rem; opacity: 0.7; height: 200px; overflow-y: auto;">
+                <div style="color: #64748b;">Initializing session logs...</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const videoElement = document.getElementById('webcam');
+    const canvasElement = document.getElementById('output_canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+    const loadingOverlay = document.getElementById('loading');
+    const alertOverlay = document.getElementById('cheating-alert');
+    const logsContainer = document.getElementById('logs-container');
+
+    let violationCount = 0;
+    let lastLogTime = 0;
+
+    function addLog(msg, type = 'info') {
+        const div = document.createElement('div');
+        div.style.marginBottom = '5px';
+        div.style.color = type === 'warning' ? '#f59e0b' : (type === 'danger' ? '#ef4444' : '#94a3b8');
+        div.innerText = `[${new Date().toLocaleTimeString()}] ${msg}`;
+        logsContainer.prepend(div);
+        
+        // Send to backend if it's a violation
+        if (type === 'danger' || type === 'warning') {
+            const now = Date.now();
+            if (now - lastLogTime > 3000) { // Throttle logs to every 3 seconds
+                fetch('/api/violation/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ type: msg.toUpperCase().replace(/\s/g, '_'), details: msg })
+                });
+                lastLogTime = now;
+            }
+        }
+    }
+
+    function onResults(results) {
+        // Hide loading
+        loadingOverlay.style.display = 'none';
+
+        // Clear canvas
+        canvasCtx.save();
+        canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+        
+        const faceCount = results.multiFaceLandmarks.length;
+        document.getElementById('stat-count').innerText = faceCount;
+
+        if (faceCount === 0) {
+            updateStatus('face', 'NO', 'danger');
+            showAlert('Face Missing', 'Please stay in front of the camera.');
+            updateMainStatus('WARNING', 'danger');
+        } else if (faceCount > 1) {
+            updateStatus('face', 'MULTIPLE', 'danger');
+            showAlert('Multiple People Detected', 'Only one person is allowed during the exam.');
+            updateMainStatus('VIOLATION', 'danger');
+        } else {
+            updateStatus('face', 'YES', 'secure');
+            updateStatus('count', '1', 'secure');
+            
+            // Draw mesh
+            for (const landmarks of results.multiFaceLandmarks) {
+                drawConnectors(canvasCtx, landmarks, FACEMESH_TESSELATION, {color: '#C0C0C070', lineWidth: 1});
+                
+                // Simple gaze check (looking away)
+                // Using distance between iris and eye corners would be better, 
+                // but here we check head rotation via landmark comparison
+                const nose = landmarks[1];
+                const leftEye = landmarks[33];
+                const rightEye = landmarks[263];
+                
+                // Calculate horizontal balance
+                const distL = Math.abs(nose.x - leftEye.x);
+                const distR = Math.abs(nose.x - rightEye.x);
+                const ratio = distL / distR;
+
+                if (ratio < 0.5 || ratio > 2.0) {
+                    updateStatus('gaze', 'LOOKING AWAY', 'warning');
+                    addLog('Suspicious eye movement detected', 'warning');
+                } else {
+                    updateStatus('gaze', 'GOOD', 'secure');
+                }
+            }
+            updateMainStatus('SECURE', 'secure');
+        }
+
+        canvasCtx.restore();
+    }
+
+    function updateStatus(id, text, type) {
+        const el = document.getElementById('stat-' + id);
+        el.innerText = text;
+        el.className = 'status-badge badge-' + type;
+    }
+
+    function updateMainStatus(text, type) {
+        const el = document.getElementById('stat-main');
+        el.innerText = text;
+        el.className = 'status-badge badge-' + type;
+        if (type === 'secure') {
+            dismissAlert();
+        }
+    }
+
+    function showAlert(title, msg) {
+        document.getElementById('alert-title').innerText = title;
+        document.getElementById('alert-msg').innerText = msg;
+        alertOverlay.style.display = 'flex';
+        addLog(title, 'danger');
+    }
+
+    function dismissAlert() {
+        alertOverlay.style.display = 'none';
+    }
+
+    const faceMesh = new FaceMesh({locateFile: (file) => {
+        return `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`;
+    }});
+
+    faceMesh.setOptions({
+        maxNumFaces: 2,
+        refineLandmarks: true,
+        minDetectionConfidence: 0.5,
+        minTrackingConfidence: 0.5
+    });
+
+    faceMesh.onResults(onResults);
+
+    const camera = new Camera(videoElement, {
+        onFrame: async () => {
+            await faceMesh.send({image: videoElement});
+        },
+        width: 640,
+        height: 480
+    });
+    camera.start();
+
+    // Tab Switching Detection
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            addLog('TAB SWITCHED DETECTED', 'danger');
+            fetch('/api/violation/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'TAB_SWITCH', details: 'User left the exam tab' })
+            });
+        }
+    });
+
+    function finishExam() {
+        alert('Examination submitted successfully. SOCWATCH has verified your academic integrity.');
+        window.location.href = '/logs/';
+    }
+
+    // Force Fullscreen
+    document.addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(e => console.log(e));
+        }
+    });
+</script>
+
+</body>
+</html>

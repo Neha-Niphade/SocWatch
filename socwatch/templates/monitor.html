@@ -1,0 +1,33 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>System Monitor | SOCWATCH</title>
+    <link rel="stylesheet" href="{% static 'style.css' %}">
+    <script src="{% static 'theme.js' %}?v=2" defer></script>
+</head>
+<body>
+<header class="navbar">
+    <h1 class="logo">SOCWATCH</h1>
+    <nav>
+        <a href="/">Home</a>
+        <a href="/about/">About</a>
+        <a href="/login/">Login</a>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle dark mode">🌙</button>
+    </nav>
+</header>
+<section class="hero">
+    <div class="hero-text">
+        <h1>System Monitoring</h1>
+        {% if error %}
+            <p>{{ error }}</p>
+        {% else %}
+            <p>CPU Usage: <strong>{{ cpu_percent }}%</strong></p>
+            <p>Memory Used: <strong>{{ memory_used }} GB</strong> / {{ memory_total }} GB ({{ memory_percent }}%)</p>
+            <p>Disk Used: <strong>{{ disk_used }} GB</strong> / {{ disk_total }} GB ({{ disk_percent }}%)</p>
+        {% endif %}
+    </div>
+</section>
+</body>
+</html>
